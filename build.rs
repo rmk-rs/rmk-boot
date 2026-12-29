@@ -66,7 +66,9 @@ fn main() {
             variant_slug.to_string()
         };
 
-        let remaining = flash_size - 28 * 1024 - STORAGE_SIZE;
+        const BOOTLOADER_SIZE: usize = 24 * 1024;
+        let state_size = PAGE_SIZE;
+        let remaining = flash_size - BOOTLOADER_SIZE - state_size - STORAGE_SIZE;
         const SWAP_PAGE_SIZE: usize = 64 * 1024;
         let (active_size, dfu_size) = if is_dfu_ext {
             // ACTIVE capacity must be a multiple of the swap page size
@@ -133,7 +135,7 @@ __bootloader_dfu_end      = ORIGIN(DFU) + LENGTH(DFU) - ORIGIN(BOOT2);
             abs_active_offset,
             active_size as u32,
             rel_state_offset,
-            0x1000,
+            state_size as u32,
             if is_noswap || is_dfu_ext {
                 0
             } else {
