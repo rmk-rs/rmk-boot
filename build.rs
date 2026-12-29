@@ -83,11 +83,11 @@ fn main() {
             )
         };
         // Absolute XIP addresses
-        let abs_active_offset = 0x1000_7000u32;
-        let abs_dfu_offset = abs_active_offset + active_size as u32;
-        let abs_state_offset = 0x1000_6000u32;
-        // Flash-relative offsets (for DFU symbols)
         let flash_base = 0x1000_0000u32;
+        let abs_state_offset = flash_base + BOOTLOADER_SIZE as u32;
+        let abs_active_offset = abs_state_offset + state_size as u32;
+        let abs_dfu_offset = abs_active_offset + active_size as u32;
+        // Flash-relative offsets (for DFU symbols)
         let rel_state_offset = abs_state_offset - flash_base;
         let rel_dfu_offset = abs_dfu_offset - flash_base;
         let rel_dfu_size = dfu_size as u32;
@@ -98,8 +98,8 @@ fn main() {
 MEMORY
 {{
   BOOT2             : ORIGIN = 0x10000000, LENGTH = 0x100
-  FLASH             : ORIGIN = 0x10000100, LENGTH = 24K - 0x100
-  BOOTLOADER_STATE  : ORIGIN = 0x10006000, LENGTH = 4K
+  FLASH             : ORIGIN = 0x10000100, LENGTH = {BOOTLOADER_SIZE} - 0x100
+  BOOTLOADER_STATE  : ORIGIN = 0x{abs_state_offset:08X}, LENGTH = {state_size}
   ACTIVE            : ORIGIN = 0x{abs_active_offset:08X}, LENGTH = {active_size}
   DFU               : ORIGIN = 0x{abs_dfu_offset:08X}, LENGTH = {dfu_size}
 
@@ -148,7 +148,7 @@ __bootloader_dfu_end      = ORIGIN(DFU) + LENGTH(DFU) - ORIGIN(BOOT2);
             },
             rel_storage_offset,
             STORAGE_SIZE as u32,
-            0x1000_0000, // XIP flash base
+            flash_base, // XIP flash base
             256 * 1024,
             &features,
         );
