@@ -67,7 +67,12 @@ fn main() {
         };
 
         const BOOTLOADER_SIZE: usize = 24 * 1024;
-        let state_size = PAGE_SIZE;
+        // Embassy Boot needs two STATE pages to track internal swaps on 16 MB boards.
+        let state_size = if flash_size == 16 * 1024 * 1024 && !is_noswap && !is_dfu_ext {
+            2 * PAGE_SIZE
+        } else {
+            PAGE_SIZE
+        };
         let remaining = flash_size - BOOTLOADER_SIZE - state_size - STORAGE_SIZE;
         const SWAP_PAGE_SIZE: usize = 64 * 1024;
         let (active_size, dfu_size) = if is_dfu_ext {
@@ -77,10 +82,10 @@ fn main() {
         } else if is_noswap {
             (remaining, 0)
         } else {
-            (
-                (remaining - PAGE_SIZE) / 2,
-                (remaining - PAGE_SIZE) / 2 + PAGE_SIZE,
-            )
+            let remaining_pages = remaining / PAGE_SIZE;
+            let active_pages = (remaining_pages - 1) / 2;
+            let active_size = active_pages * PAGE_SIZE;
+            (active_size, remaining - active_size)
         };
         // Absolute XIP addresses
         let flash_base = 0x1000_0000u32;
