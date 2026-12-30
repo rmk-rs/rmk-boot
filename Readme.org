@@ -135,24 +135,24 @@ Exactly one feature must be enabled at build time. Storage defaults to 32 KB
 (8 sectors × 4 K). To change it, edit ~STORAGE_SIZE~ in ~build.rs~ and rebuild.
 
 | Feature       | Flash size | ACTIVE  | DFU     | ACTIVE start |  DFU start |
-|---------------+---------------+---------+---------+--------------+------------|
+|---------------+------------+---------+---------+--------------+------------|
 | ~rp2040-2mb~  | 2 MB       | 992 K   | 996 K   |   0x10007000 | 0x10100000 |
 | ~rp2040-4mb~  | 4 MB       | 2016 K  | 2020 K  |   0x10007000 | 0x101FF000 |
 | ~rp2040-8mb~  | 8 MB       | 4064 K  | 4068 K  |   0x10007000 | 0x103FF000 |
-| ~rp2040-16mb~ | 16 MB      | 8160 K  | 8164 K  |   0x10007000 | 0x107FF000 |
+| ~rp2040-16mb~ | 16 MB      | 8156 K  | 8164 K  |   0x10008000 | 0x107FF000 |
 | ~nrf52840~    | 1 MB       | 480 K   | 484 K   |   0x00007000 | 0x0007B000 |
 | ~nrf52833~    | 512 KB     | 224 K   | 228 K   |   0x00007000 | 0x0003F000 |
 
 With ~dfu_ext~, the internal DFU partition is removed (size 0) and ACTIVE
 expands to fill the freed space.
 
-The fixed regions for RP2040 (identical for all variants):
+RP2040 boot regions:
 
-| Region                   | Start       | Size |
-|--------------------------+-------------+------|
-| BOOT2 (2nd-stage boot)   | 0x10000000  | 256 B |
-| Bootloader code          | 0x10000100  | ~24 K |
-| Boot state               | 0x10006000  | 4 K  |
+| Region                   | Start       | Size       |
+|--------------------------+-------------+------------|
+| BOOT2 (2nd-stage boot)   | 0x10000000  | 256 B      |
+| Bootloader code          | 0x10000100  | ~24 K      |
+| Boot state               | 0x10006000  | 4 K or 8 K |
 
 Fixed regions for nRF52840 / nRF52833:
 
@@ -377,12 +377,13 @@ The build script (~build.rs~) generates both ~memory.x~ (for the bootloader's
 own linking) and ~rmk-memory.x~ (for the firmware's linking) at compile time
 based on the selected feature. Both share the same computed values.
 
-The formula for each variant (~STORAGE_SIZE~ defaults to 32 K):
+For internal swaps, ~remaining~ excludes the bootloader, boot state and storage
+(~STORAGE_SIZE~ defaults to 32 K).
 
-- ACTIVE offset: ~0x10007000~ (RP2040) / ~0x00007000~ (nRF52840)
-- ACTIVE size: ~(flash_size - 28K - STORAGE_SIZE - 4K) / 2~
+- ACTIVE offset: ~0x10008000~ (~rp2040-16mb~) / ~0x10007000~ (other RP2040 variants) / ~0x00007000~ (nRF52 without ~defmt~)
+- ACTIVE size: ~(remaining - 4K) / 2~, rounded down to a whole 4 K page
 - DFU offset: ~ACTIVE offset + ACTIVE size~
-- DFU size: ~ACTIVE size + 4 K~ (one extra page for embassy-boot's swap algorithm)
+- DFU size: ~remaining - ACTIVE size~ (at least one extra page for embassy-boot's swap algorithm)
 
 The ~rmk-memory.x~ file exposes these values as linker symbols that RMK's
 ~partitions_from_linkerscript()~ reads at runtime (all flash-relative offsets):

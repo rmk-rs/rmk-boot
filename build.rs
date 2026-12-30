@@ -66,7 +66,14 @@ fn main() {
             variant_slug.to_string()
         };
 
-        let remaining = flash_size - 28 * 1024 - STORAGE_SIZE;
+        const BOOTLOADER_SIZE: usize = 24 * 1024;
+        // Embassy Boot needs two STATE pages to track internal swaps on 16 MB boards.
+        let state_size = if flash_size == 16 * 1024 * 1024 && !is_noswap && !is_dfu_ext {
+            2 * PAGE_SIZE
+        } else {
+            PAGE_SIZE
+        };
+        let remaining = flash_size - BOOTLOADER_SIZE - state_size - STORAGE_SIZE;
         const SWAP_PAGE_SIZE: usize = 64 * 1024;
         let (active_size, dfu_size) = if is_dfu_ext {
             // ACTIVE capacity must be a multiple of the swap page size
@@ -75,17 +82,17 @@ fn main() {
         } else if is_noswap {
             (remaining, 0)
         } else {
-            (
-                (remaining - PAGE_SIZE) / 2,
-                (remaining - PAGE_SIZE) / 2 + PAGE_SIZE,
-            )
+            let remaining_pages = remaining / PAGE_SIZE;
+            let active_pages = (remaining_pages - 1) / 2;
+            let active_size = active_pages * PAGE_SIZE;
+            (active_size, remaining - active_size)
         };
         // Absolute XIP addresses
-        let abs_active_offset = 0x1000_7000u32;
-        let abs_dfu_offset = abs_active_offset + active_size as u32;
-        let abs_state_offset = 0x1000_6000u32;
-        // Flash-relative offsets (for DFU symbols)
         let flash_base = 0x1000_0000u32;
+        let abs_state_offset = flash_base + BOOTLOADER_SIZE as u32;
+        let abs_active_offset = abs_state_offset + state_size as u32;
+        let abs_dfu_offset = abs_active_offset + active_size as u32;
+        // Flash-relative offsets (for DFU symbols)
         let rel_state_offset = abs_state_offset - flash_base;
         let rel_dfu_offset = abs_dfu_offset - flash_base;
         let rel_dfu_size = dfu_size as u32;
@@ -96,8 +103,8 @@ fn main() {
 MEMORY
 {{
   BOOT2             : ORIGIN = 0x10000000, LENGTH = 0x100
-  FLASH             : ORIGIN = 0x10000100, LENGTH = 24K - 0x100
-  BOOTLOADER_STATE  : ORIGIN = 0x10006000, LENGTH = 4K
+  FLASH             : ORIGIN = 0x10000100, LENGTH = {BOOTLOADER_SIZE} - 0x100
+  BOOTLOADER_STATE  : ORIGIN = 0x{abs_state_offset:08X}, LENGTH = {state_size}
   ACTIVE            : ORIGIN = 0x{abs_active_offset:08X}, LENGTH = {active_size}
   DFU               : ORIGIN = 0x{abs_dfu_offset:08X}, LENGTH = {dfu_size}
 
@@ -133,7 +140,7 @@ __bootloader_dfu_end      = ORIGIN(DFU) + LENGTH(DFU) - ORIGIN(BOOT2);
             abs_active_offset,
             active_size as u32,
             rel_state_offset,
-            0x1000,
+            state_size as u32,
             if is_noswap || is_dfu_ext {
                 0
             } else {
@@ -146,7 +153,7 @@ __bootloader_dfu_end      = ORIGIN(DFU) + LENGTH(DFU) - ORIGIN(BOOT2);
             },
             rel_storage_offset,
             STORAGE_SIZE as u32,
-            0x1000_0000, // XIP flash base
+            flash_base, // XIP flash base
             256 * 1024,
             &features,
         );
